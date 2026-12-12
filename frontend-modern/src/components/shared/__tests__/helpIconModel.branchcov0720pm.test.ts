@@ -103,12 +103,10 @@ describe('helpIconModel.branchcov0720pm', () => {
       const result = resolveHelpContent({ contentId: 'alerts.thresholds.delay' });
       expect(result).toBeDefined();
       expect(result?.id).toBe('alerts.thresholds.delay');
-      expect(result?.title).toBe('Alert Delay (Sustained Duration)');
+      expect(result?.title).toBe('Alert Delay (seconds)');
       expect(typeof result?.description).toBe('string');
-      expect(result?.description).toContain('Alert delay');
-      expect(result?.examples).toEqual(
-        expect.arrayContaining([expect.stringContaining('30 seconds')]),
-      );
+      expect(result?.description).toContain('Global Defaults row');
+      expect(result?.examples).toEqual(expect.arrayContaining([expect.stringContaining('900')]));
       expect(result?.addedInVersion).toBe('v4.0.0');
     });
 
