@@ -2095,21 +2095,23 @@ individual cloud signup page. `internal/cloudcp/public_msp_signup_handlers.go`
 serves `/cloud/msp/signup`, `/cloud/msp/signup/complete`, and
 `/api/public/msp/signup`, all gated behind the same `PublicCloudSignupEnabled`
 flag as `/cloud/signup`, so the MSP front door stays dark until an operator
-explicitly enables public signup. This path is not the provider-hosted MSP
-artifact; it is the Pulse-operated checkout/account entry point that proves the
-provider-account/client-workspace model. MSP Starter is the only tier that may
-be served through gated checkout, and it is offered only when
-`CP_MSP_STARTER_PRICE_ID` is configured. Growth, Scale, Enterprise, manual
-pilots, and discounts belong in request-based or operator-controlled
-Stripe/customer-support workflows rather than the public front door. The signup
-page renders an explicit "Starter self-serve signup is not open yet" notice when
-the Starter price is not configured rather than offering an unbacked checkout.
-Checkout sessions started from this front door carry `account_kind=msp`,
-`signup_source=public_msp_signup`, and `checkout_billing_mode=immediate`
-metadata and do not set Stripe `trial_period_days`; any opened checkout is
-paid-first. The provisioner reads that billing-mode metadata so the initial
-Stripe account mapping is stored as active instead of trial before subscription
-webhooks catch up.
+explicitly enables public signup. Pulse Cloud runs the server for this checkout.
+The separate provider-hosted purchase path shares the MSP products, so product
+descriptions must remain accurate for both hosting options.
+
+Offer only configured Solo, Starter, Growth and Scale prices. With no prices
+configured, show the unavailable notice. Validate the selected MSP plan before
+creating a session. Set `account_kind=msp` and `signup_source=public_msp_signup`.
+A positive `CP_MSP_TRIAL_DAYS` sets the Stripe trial period and trial billing
+mode. Show the card requirement, trial length and monthly renewal terms
+before checkout. With zero days, use immediate billing mode and explain that
+billing starts on confirmation. Returning from Stripe alone proves neither
+payment nor workspace readiness.
+
+On signup and return, direct the provider to the first client's workspace.
+Explain where to install the agent for Proxmox VE inventory and Proxmox
+Backup Server coverage. Seeing a host report does not establish either.
+Keep the portal sign-in route available when an email link needs replacing.
 
 Cloud paid readiness is materially behind architecture work. The main concern is
 contract coherence between pricing, entitlements, and runtime enforcement.
