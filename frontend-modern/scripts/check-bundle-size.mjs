@@ -318,8 +318,11 @@ function check() {
           `  ${v.name}: MISSING — tracked chunk not found in build (expected ~${fmtKB(v.baseline)}). Hash format may have changed; run --update-baseline.`,
         );
       } else {
+        // Exact gzip bytes: the two-decimal kB columns can round an
+        // over-budget chunk to the same value as its max ("over by 0.00 kB").
         console.log(
-          `  ${v.name}: ${fmtKB(v.actual)} exceeds max ${fmtKB(v.max)} (baseline ${fmtKB(v.baseline)}, over by ${fmtKB(v.overBy)})`,
+          `  ${v.name}: ${fmtKB(v.actual)} exceeds max ${fmtKB(v.max)} (baseline ${fmtKB(v.baseline)}); ` +
+            `gzip ${v.actual} B vs max ${v.max} B, over by ${v.overBy} B`,
         );
       }
     }
