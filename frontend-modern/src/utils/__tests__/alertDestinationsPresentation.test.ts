@@ -198,7 +198,7 @@ describe('alertDestinationsPresentation', () => {
         failureClassesAvailable: true,
       }),
     ).toBe(
-      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.',
+      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. Recoverable retry attempts do not trigger this warning.',
     );
     expect(
       getAlertDestinationsDeliveryHealthDescription({
@@ -286,19 +286,22 @@ describe('alertDestinationsPresentation', () => {
         failureClass: 'authentication',
         label: 'Authentication failure',
         count: 3,
-        guidance: 'Check destination credentials, tokens, and account permissions.',
+        guidance:
+          'Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer.',
       },
       {
         failureClass: 'connectivity',
         label: 'Connectivity failure',
         count: 1,
-        guidance: 'Check DNS, firewall, proxy, and destination reachability.',
+        guidance:
+          'DNS, a firewall, a refused connection, or a timeout between Pulse and the destination. Test reachability from the Pulse server or container, not from your browser.',
       },
       {
         failureClass: 'tls',
         label: 'TLS failure',
         count: 1,
-        guidance: 'Check certificate trust, hostname matching, and TLS settings.',
+        guidance:
+          'Check certificate trust, expiry, and hostname, and that an https:// URL is not pointing at a plain HTTP server. Pulse does not retry these on its own, and retrying without a fix gets the same answer.',
       },
     ]);
     expect(getAlertDestinationsDeliveryFailureBreakdown({ tls: 2 }, false)).toEqual([]);
@@ -368,7 +371,7 @@ describe('alert destinations delivery log copy', () => {
     const [unknown] = getAlertDestinationsDeliveryFailureBreakdown({ unknown: 4 }, true);
     expect(unknown.label).toBe('Unclassified failure');
     expect(unknown.guidance).toBe(
-      'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below.',
+      'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below. An email whose final acceptance reply was lost may still have arrived, so check the inbox before retrying.',
     );
     // The card renders on the Notifications tab directly above the log, and
     // no separate "audit details" view exists for the guidance to name.
@@ -386,6 +389,41 @@ describe('alert destinations delivery log copy', () => {
     expect(configuration.guidance).toContain(
       'Allowed Private IP Ranges for Webhooks in Settings → System → Network',
     );
+  });
+
+  it('matches the published per-cause guidance and retry behaviour', () => {
+    const guidance = Object.fromEntries(
+      getAlertDestinationsDeliveryFailureBreakdown(
+        {
+          authentication: 1,
+          rate_limited: 1,
+          connectivity: 1,
+          tls: 1,
+          configuration: 1,
+          rejected: 1,
+          server_error: 1,
+          unknown: 1,
+        },
+        true,
+      ).map((item) => [item.failureClass, item.guidance]),
+    );
+    // Pulse retries connectivity, rate limited, server error and unclassified
+    // failures itself; the other four stop retrying when recognised.
+    const notRetried = 'Pulse does not retry these on its own';
+    for (const failureClass of ['authentication', 'configuration', 'rejected', 'tls']) {
+      expect(guidance[failureClass]).toContain(notRetried);
+    }
+    for (const failureClass of ['rate_limited', 'connectivity', 'server_error', 'unknown']) {
+      expect(guidance[failureClass]).not.toContain(notRetried);
+    }
+    expect(guidance.rejected).toContain('HTTP 400 or 404');
+    expect(guidance.rejected).toContain('URL path, recipient, and any custom payload template');
+    expect(guidance.connectivity).toContain(
+      'from the Pulse server or container, not from your browser',
+    );
+    expect(guidance.tls).toContain('https:// URL is not pointing at a plain HTTP server');
+    expect(guidance.rate_limited).toContain('Repeated tests and retries make this worse');
+    expect(guidance.unknown).toContain('check the inbox before retrying');
   });
 
   it('does not promise that editing a destination repairs retained deliveries', () => {

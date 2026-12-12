@@ -329,15 +329,15 @@ describe('AlertDeliveryHealthCard', () => {
     expect(breakdown).toHaveTextContent('Failure causes (last 7 days)');
     expect(breakdown).toHaveTextContent('Authentication failure');
     expect(breakdown).toHaveTextContent(
-      'Check destination credentials, tokens, and account permissions.',
+      'Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer.',
     );
     expect(breakdown).toHaveTextContent('Connectivity failure');
     expect(breakdown).toHaveTextContent(
-      'Check DNS, firewall, proxy, and destination reachability.',
+      'DNS, a firewall, a refused connection, or a timeout between Pulse and the destination. Test reachability from the Pulse server or container, not from your browser.',
     );
     expect(breakdown).toHaveTextContent('TLS failure');
     expect(breakdown).toHaveTextContent(
-      'Check certificate trust, hostname matching, and TLS settings.',
+      'Check certificate trust, expiry, and hostname, and that an https:// URL is not pointing at a plain HTTP server. Pulse does not retry these on its own, and retrying without a fix gets the same answer.',
     );
   });
 
