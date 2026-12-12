@@ -271,6 +271,9 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
         <label for="org_name">Company Name</label>
         <input id="org_name" name="org_name" type="text" minlength="3" maxlength="64" value="{{.OrgName}}" autocomplete="organization" required>
 
+        <label for="workspace">First workspace label (optional)</label>
+        <input id="workspace" name="workspace" type="text" value="{{.Workspace}}" minlength="3" maxlength="64" aria-describedby="workspace-help" placeholder="e.g. North site">
+        <p class="fine" id="workspace-help">This workspace counts towards your plan. Stripe receives this label. Use a site alias or leave it blank to use your company name.</p>
         <button class="cta" type="submit">Continue to Stripe</button>
       </form>
 
@@ -279,7 +282,7 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
       {{else}}
       <p class="fine">Billing starts on checkout confirmation through Stripe. Manage plan changes or cancellation anytime from your provider portal. Need more than 40 client workspaces? Email support@pulserelay.pro.</p>
       {{end}}
-      <p>After checkout, open the sign-in link in your email and add your first client. Use <strong>Install agents</strong> in that client’s workspace. For VM inventory, install on the Proxmox VE node. For backups, install on Proxmox Backup Server.</p>
+      <p>After checkout, sign in from your email and open your first workspace. Choose <strong>Install agents</strong>. For VM inventory, install on the Proxmox VE node. For backups, install on Proxmox Backup Server.</p>
       <p class="fine">Already have a Pulse Account? <a href="/portal">Sign in to your portal</a>.</p>
       {{else}}
       <div class="note">Hosted Pulse MSP signup is not open yet. Email support@pulserelay.pro if you need access.</div>
@@ -315,7 +318,7 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
 ` + mspSignupBrand + `
       <h1>Check your work email</h1>
       <p>Open the one-time sign-in link to access your provider portal.</p>
-      <p>Add one client and open <strong>Install agents</strong> in their workspace. Run the command on the host you want to monitor.</p>
+      <p>Your first workspace is included in your plan. Open it and select <strong>Install agents</strong>. Run the command on the host you want to monitor.</p>
       <p>For VM inventory, enable Proxmox monitoring on the Proxmox VE node. For backups, repeat on Proxmox Backup Server. Check for a VM and its latest backup before adding another client.</p>
       <p>Need a fresh sign-in link? <a href="/portal">Open the provider portal</a>.</p>
     </div>
@@ -327,6 +330,7 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
 type publicMSPSignupPageData struct {
 	Email        string
 	OrgName      string
+	Workspace    string
 	Tier         string // selected tier slug ("solo", "starter", "growth", "scale")
 	Tiers        []mspTierOption
 	TrialDays    int
@@ -378,12 +382,14 @@ func (h *PublicCloudSignupHandlers) HandleMSPSignupPage(w http.ResponseWriter, r
 		}
 		email := strings.TrimSpace(r.FormValue("email"))
 		orgName := strings.TrimSpace(r.FormValue("org_name"))
+		workspace := strings.TrimSpace(r.FormValue("workspace"))
 		tierStr := strings.TrimSpace(r.FormValue("tier"))
 
 		renderErr := func(status int, msg string) {
 			data := h.newMSPSignupPageData(tierStr)
 			data.Email = email
 			data.OrgName = orgName
+			data.Workspace = workspace
 			data.ErrorMessage = msg
 			h.renderMSPSignupPage(w, r, status, data)
 		}
@@ -401,12 +407,16 @@ func (h *PublicCloudSignupHandlers) HandleMSPSignupPage(w http.ResponseWriter, r
 			renderErr(http.StatusBadRequest, "Company name must be 3-64 characters and cannot contain slashes.")
 			return
 		}
+		if workspace != "" && !isValidCloudSignupOrgName(workspace) {
+			renderErr(http.StatusBadRequest, "Use 3 to 64 characters without slashes for your workspace label.")
+			return
+		}
 		if _, avail := h.selfServeMSPPriceIDForTier(tier); !avail {
 			renderErr(http.StatusBadRequest, fmt.Sprintf("MSP %s is not currently available.", mspTierCatalog[tier].Label))
 			return
 		}
 
-		checkoutURL, err := h.createMSPCheckout(email, orgName, tier)
+		checkoutURL, err := h.createMSPCheckout(email, orgName, workspace, tier)
 		if err != nil {
 			log.Warn().Err(err).Str("email", email).Str("tier", string(tier)).Msg("public msp signup checkout creation failed")
 			renderErr(http.StatusBadGateway, "Unable to start MSP checkout. Please try again.")
@@ -443,13 +453,13 @@ func (h *PublicCloudSignupHandlers) HandleMSPPublicSignup(w http.ResponseWriter,
 			}
 			_, available := h.selfServeMSPPriceIDForTier(tier)
 			return true, available, func(email, orgName string) (string, error) {
-				return h.createMSPCheckout(email, orgName, tier)
+				return h.createMSPCheckout(email, orgName, "", tier)
 			}
 		},
 	)
 }
 
-func (h *PublicCloudSignupHandlers) createMSPCheckout(email, orgName string, tier mspTier) (string, error) {
+func (h *PublicCloudSignupHandlers) createMSPCheckout(email, orgName, workspace string, tier mspTier) (string, error) {
 	if h.cfg == nil {
 		return "", fmt.Errorf("control plane config is missing")
 	}
@@ -469,7 +479,13 @@ func (h *PublicCloudSignupHandlers) createMSPCheckout(email, orgName string, tie
 		"tier":      {string(tier)},
 	})
 	trialDays := h.mspTrialDays()
-	return h.createSubscriptionCheckoutSession(email, priceID, successURL, cancelURL, h.buildMSPCheckoutMetadata(priceID, orgName, trialDays), trialDays)
+	metadata := h.buildMSPCheckoutMetadata(priceID, orgName, trialDays)
+	// The provisioner uses display_name for the first tenant. Keep the
+	// provider's identity separate and leave client labels out of return URLs.
+	if workspace != "" {
+		metadata["display_name"] = workspace
+	}
+	return h.createSubscriptionCheckoutSession(email, priceID, successURL, cancelURL, metadata, trialDays)
 }
 
 func (h *PublicCloudSignupHandlers) buildMSPCheckoutMetadata(priceID, orgName string, trialDays int) map[string]string {
