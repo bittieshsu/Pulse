@@ -452,10 +452,11 @@ func (d *deadManRuntime) stop(now time.Time, manager *alerts.Manager) {
 		cancel()
 	}
 	if err := d.persistCurrentState(); err != nil {
-		input := deadManPersistenceAlert(err)
+		input, logFailure := deadManPersistenceAlert(err)
 		if manager != nil {
 			manager.RaiseSystemAlert(input)
 		}
+		logFailure()
 	}
 }
 
@@ -692,7 +693,9 @@ func (d *deadManRuntime) finishSignal(generation uint64) {
 
 func (d *deadManRuntime) writeCheckpoint() {
 	if err := d.persistCurrentState(); err != nil {
-		d.alertProjection.raise(deadManPersistenceAlert(err))
+		input, logFailure := deadManPersistenceAlert(err)
+		d.alertProjection.raise(input)
+		logFailure()
 	} else {
 		d.alertProjection.clear(alerts.DeadManStateAlertType)
 	}
@@ -733,14 +736,15 @@ func (d *deadManRuntime) raiseMonitoringStalled(ctx context.Context, progress ti
 	return true
 }
 
-func deadManPersistenceAlert(err error) alerts.SystemAlertInput {
-	log.Error().Err(err).Msg("failed to persist dead-man restart state")
+func deadManPersistenceAlert(err error) (alerts.SystemAlertInput, func()) {
 	return alerts.SystemAlertInput{
-		Type:        alerts.DeadManStateAlertType,
-		Level:       alerts.AlertLevelWarning,
-		Message:     "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
-		Fingerprint: "state-write-failed",
-	}
+			Type:        alerts.DeadManStateAlertType,
+			Level:       alerts.AlertLevelWarning,
+			Message:     "Pulse cannot persist its dead-man restart record, so a later restart may not report the full monitoring gap.",
+			Fingerprint: "state-write-failed",
+		}, func() {
+			log.Error().Err(err).Msg("failed to persist dead-man restart state")
+		}
 }
 
 func deadManFailureURL(endpoint string) string {

@@ -568,7 +568,14 @@ func (m *Monitor) replayAlertLifecycleProjections(ctx context.Context) {
 	// in-flight pass and then walks the (now tiny) remaining tail, so callers
 	// that need replay-complete semantics can rely on a finished call.
 	m.alertProjectionReplayMu.Lock()
-	defer m.alertProjectionReplayMu.Unlock()
+	locked := true
+	unlock := func() {
+		if locked {
+			locked = false
+			m.alertProjectionReplayMu.Unlock()
+		}
+	}
+	defer unlock()
 	if ctx.Err() != nil {
 		return
 	}
@@ -605,6 +612,7 @@ func (m *Monitor) replayAlertLifecycleProjections(ctx context.Context) {
 	})
 	cancelled := err != nil && errors.Is(err, ctx.Err())
 	if err != nil && !cancelled {
+		unlock()
 		log.Error().Err(err).Msg("failed to replay canonical alert lifecycle projections")
 		return
 	}
@@ -614,6 +622,7 @@ func (m *Monitor) replayAlertLifecycleProjections(ctx context.Context) {
 	if cancelled {
 		return // The next runtime resumes the unapplied tail, not the full log.
 	}
+	unlock()
 	if visited > 0 {
 		log.Info().
 			Int("events", visited).
