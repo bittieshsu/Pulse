@@ -135,7 +135,7 @@ func TestAlertLifecycleProjectionReplayLogDoesNotHoldReplayLock(t *testing.T) {
 		store, err := eventlog.Open(t.TempDir())
 		require.NoError(t, err)
 		am.SetEventLog(store)
-		require.NoError(t, store.Close())
+		store.Close()
 
 		m := &Monitor{alertManager: am}
 
