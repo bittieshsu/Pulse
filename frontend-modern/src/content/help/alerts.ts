@@ -15,8 +15,10 @@ export const alertsHelpContent: HelpContent[] = [
       'It filters short bursts, such as CPU spikes during backups or cron jobs.\n\n' +
       'A value in the Global Defaults row applies to every resource of this type ' +
       'that has no delay of its own. VMs, containers and Docker containers share one ' +
-      'delay. An empty field keeps the built-in delay: ' +
-      '5 minutes for memory and temperature, 5 seconds for everything else.\n\n' +
+      'delay. An empty field uses the delay shown in grey. A grey 5 means the built-in ' +
+      'delays: 5 minutes for memory and temperature, 5 seconds for everything else. ' +
+      'Any other grey number is a delay already saved for this type, and it applies ' +
+      'to every metric.\n\n' +
       'For memory and temperature, a reading at the critical level (10 above the trigger) ' +
       'alerts without waiting, and an open alert clears only after the reading has ' +
       'stayed at or below its clear value for the same delay.',

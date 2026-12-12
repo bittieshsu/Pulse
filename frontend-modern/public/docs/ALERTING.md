@@ -41,8 +41,11 @@ settings** (the down arrow). In the **Alert Delay (s)** row that opens, enter
 `900` under **CPU %** and **Memory %** for 15 minutes, then choose **Save
 Changes**. Do the same in the other table if you want both to wait. The **VMs
 & Containers** delay also applies to Docker containers, and the **Docker
-Containers** table edits the same setting. An empty field keeps the delay
-above, even where it shows `5`. The row is also on the phone layout.
+Containers** table edits the same setting. An empty field uses the delay
+shown in grey. Where that is `5`, the built-in delays above apply, so memory
+and temperature still wait 5 minutes. Any other grey number is a delay already
+saved for the whole type, and it applies to memory and temperature too. Typing
+the grey number leaves the field empty. The row is also on the phone layout.
 
 That type-wide delay does not hold every memory alert. A memory reading at or
 above the critical level, 10 points above the trigger (95% with the default
