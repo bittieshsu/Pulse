@@ -281,18 +281,26 @@ const DELIVERY_FAILURE_CLASS_ORDER = [
   'unknown',
 ] as const;
 
+// Mirrors "What each failure cause means" in docs/ALERTING.md. Authentication,
+// configuration, rejected and TLS failures are not retried by Pulse
+// (NotificationFailureClass.Retryable), so their guidance says retrying
+// without a fix gets the same answer.
 const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
-  authentication: 'Check destination credentials, tokens, and account permissions.',
-  rate_limited: 'Check provider rate limits and reduce delivery volume before retrying.',
-  connectivity: 'Check DNS, firewall, proxy, and destination reachability.',
-  tls: 'Check certificate trust, hostname matching, and TLS settings.',
+  authentication:
+    'Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer.',
+  rate_limited:
+    'The provider asked Pulse to slow down. Repeated tests and retries make this worse, so wait before retrying.',
+  connectivity:
+    'DNS, a firewall, a refused connection, or a timeout between Pulse and the destination. Test reachability from the Pulse server or container, not from your browser.',
+  tls: 'Check certificate trust, expiry, and hostname, and that an https:// URL is not pointing at a plain HTTP server. Pulse does not retry these on its own, and retrying without a fix gets the same answer.',
   configuration:
-    'Review the enabled destination configuration and required fields. For a trusted private receiver, add its range under Allowed Private IP Ranges for Webhooks in Settings → System → Network.',
-  rejected: 'Check the destination endpoint and payload requirements.',
+    'Review the enabled destination configuration and required fields. For a trusted private receiver, add its range under Allowed Private IP Ranges for Webhooks in Settings → System → Network. Pulse does not retry these on its own, and retrying without a fix gets the same answer.',
+  rejected:
+    'The destination answered but refused the message, such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the URL path, recipient, and any custom payload template. Pulse does not retry these on its own, and retrying without a fix gets the same answer.',
   server_error:
     'Check the destination service status and server logs. Retry retained deliveries once the service is available.',
   unknown:
-    'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below.',
+    'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below. An email whose final acceptance reply was lost may still have arrived, so check the inbox before retrying.',
 };
 
 export const ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE =
