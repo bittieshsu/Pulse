@@ -4,6 +4,11 @@ This changelog describes the changes since `v6.10.0`. Stable `v6.10.0` remains t
 
 ## Changes since v6.10.0
 
+- Report bundle budget overruns in exact gzip bytes (#6587)
+- Match delivery failure-cause guidance to the published Help (#6586)
+- Scan Go and npm dependencies for advisories daily (#6585)
+- Identify a failed poll on the affected storage pool (#6584)
+- Release v6.11.0-beta.6 (#6583)
 - Distinguish backup check readings from carried status (#6582)
 - Make backup and check timing easier to scan (#6581)
 - Compare recorded guest backup times with availability checks (#6578)
