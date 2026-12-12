@@ -147,6 +147,23 @@ describe.concurrent('complete asset budget inventory', { timeout: cliCaseTimeout
     });
   });
 
+  it('reports an over-budget chunk in exact gzip bytes when kB rounding hides the excess', async () => {
+    await withFixture(async (f) => {
+      const actual = gzipSync(Buffer.from(f.files['index-aaaaaaaa.js']), { level: 6 }).length;
+      // Zero threshold makes max equal the baseline, so the entry is one byte over.
+      f.baseline.defaultThresholdPercent = 0;
+      f.baseline.chunks.index.baselineGzip = actual - 1;
+
+      const result = await f.run();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        `  index: ${(actual / 1024).toFixed(2)} kB exceeds max ${((actual - 1) / 1024).toFixed(2)} kB`,
+      );
+      expect(result.stdout).toContain(`gzip ${actual} B vs max ${actual - 1} B, over by 1 B`);
+      expect(result.stdout).not.toContain('over by 0.00 kB');
+    });
+  });
+
   it('tracks nested chunks by their relative path, including matching basenames', async () => {
     await withFixture(async (f) => {
       for (const directory of ['first', 'second']) {
