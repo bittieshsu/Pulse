@@ -31,6 +31,26 @@ to make a test alert fire.
 
 ### Wait before a CPU or memory alert fires
 
+Unless you change it, a CPU reading has to stay above its trigger for 5 seconds
+before a new alert fires, and a memory or temperature reading for 5 minutes.
+
+To make every Proxmox node, or every VM and container, wait longer, open
+**Alerts → Thresholds** and find the **Virtualization Hosts** or **VMs &
+Containers** table. In its **Global Defaults** row, choose **Show alert delay
+settings** (the down arrow). In the **Alert Delay (s)** row that opens, enter
+`900` under **CPU %** and **Memory %** for 15 minutes, then choose **Save
+Changes**. Do the same in the other table if you want both to wait. The **VMs
+& Containers** delay also applies to Docker containers, and the **Docker
+Containers** table edits the same setting. An empty field keeps the delay
+above, even where it shows `5`. The row is also on the phone layout.
+
+That type-wide delay does not hold every memory alert. A memory reading at or
+above the critical level, 10 points above the trigger (95% with the default
+85% trigger, and never above 99%), still alerts at once. Once a memory alert
+is open, it also clears only after the reading has stayed at or below its
+clear value for the same delay. A resource with its own grace override,
+below, uses that override instead.
+
 To filter short bursts on one Proxmox node, VM or container, open **Alerts →
 Thresholds → Alert intent & grace** and choose **Configure policies**. Under
 **Per-resource override and preview**, select the resource named in the alert.
@@ -41,9 +61,11 @@ alert names a linked machine rather than its Proxmox node, select that machine.
 
 The override sets how long the evaluated reading must stay at or above the
 trigger before a new alert can fire. It replaces the inherited delay for that
-resource and signal, not the trigger percentage. **CPU averaging** changes
-the reading Pulse compares with the threshold. It does not set a 15-minute
-wait. Leave the grace field blank and save to inherit the delay again.
+resource and signal, not the trigger percentage. It also holds memory readings
+at the critical level, and the alert clears as soon as the reading reaches its
+clear value. **CPU averaging** changes the reading Pulse compares with the
+threshold. It does not set a 15-minute wait. Leave the grace field blank and
+save to inherit the delay again.
 
 ### Built-in provider health alerts
 
