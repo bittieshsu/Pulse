@@ -677,6 +677,31 @@ func (s *Store) initSchema() error {
 	if err := s.ensureInitialized(); err != nil {
 		return err
 	}
+	if err := s.migrateSchema(context.Background()); err != nil {
+		return err
+	}
+	return s.correctTrueNASSnapshotCollectionTimes()
+}
+
+func (s *Store) migrateSchema(ctx context.Context) (err error) {
+	// Enrollment and backup cleanup can open independent handles to the same
+	// database. Reserve the writer before inspecting columns so no other
+	// opener can add a column between table_info and ALTER TABLE.
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_, rollbackErr := conn.ExecContext(context.Background(), "ROLLBACK")
+			err = errors.Join(err, rollbackErr)
+		}
+	}()
 
 	schema := backupHistorySchema + `
 		CREATE TABLE IF NOT EXISTS recovery_points (
@@ -724,9 +749,6 @@ func (s *Store) initSchema() error {
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_completed
 		ON recovery_points(subject_resource_id, completed_at_ms);
 
-		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_key_completed
-		ON recovery_points(subject_key, completed_at_ms);
-
 		CREATE TABLE IF NOT EXISTS protection_provider_observations (
 			id TEXT PRIMARY KEY,
 			provider TEXT NOT NULL,
@@ -739,6 +761,7 @@ func (s *Store) initSchema() error {
 			observed_at_ms INTEGER NOT NULL,
 			ingested_at_ms INTEGER NOT NULL,
 			evidence_json TEXT NOT NULL,
+			unread_scopes_json TEXT,
 			created_at_ms INTEGER NOT NULL,
 			updated_at_ms INTEGER NOT NULL
 		);
@@ -765,27 +788,27 @@ func (s *Store) initSchema() error {
 			PRIMARY KEY (scope, subject_resource_id)
 		);
 	`
-	if _, err := s.db.Exec(schema); err != nil {
+	if _, err := conn.ExecContext(ctx, schema); err != nil {
 		return err
 	}
 
 	// Migration: subject_key/repository_key were added after initial rollout.
-	if err := s.ensureColumn("recovery_points", "subject_key", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "subject_key", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("recovery_points", "repository_key", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "repository_key", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("recovery_points", "provider_scope", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "provider_scope", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("recovery_points", "evidence_id", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "evidence_id", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("recovery_points", "evidence_json", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "recovery_points", "evidence_json", "TEXT"); err != nil {
 		return err
 	}
-	if err := s.ensureColumn("protection_provider_observations", "unread_scopes_json", "TEXT"); err != nil {
+	if err := ensureColumn(ctx, conn, "protection_provider_observations", "unread_scopes_json", "TEXT"); err != nil {
 		return err
 	}
 
@@ -805,7 +828,7 @@ func (s *Store) initSchema() error {
 		{"repository_label", "TEXT"},
 		{"details_summary", "TEXT"},
 	} {
-		if err := s.ensureColumn("recovery_points", col.name, col.typ); err != nil {
+		if err := ensureColumn(ctx, conn, "recovery_points", col.name, col.typ); err != nil {
 			return err
 		}
 	}
@@ -813,6 +836,9 @@ func (s *Store) initSchema() error {
 	// Indexes on migrated columns — must run AFTER ensureColumn so pre-existing
 	// databases that lack these columns don't crash with "no such column".
 	postMigrationIndexes := `
+		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_key_completed
+		ON recovery_points(subject_key, completed_at_ms);
+
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_item_type_completed
 		ON recovery_points(item_type, completed_at_ms);
 
@@ -831,16 +857,15 @@ func (s *Store) initSchema() error {
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_provider_scope
 		ON recovery_points(provider, provider_scope, completed_at_ms);
 	`
-	if _, err := s.db.Exec(postMigrationIndexes); err != nil {
+	if _, err := conn.ExecContext(ctx, postMigrationIndexes); err != nil {
 		return err
 	}
-	return s.correctTrueNASSnapshotCollectionTimes()
+	_, err = conn.ExecContext(ctx, "COMMIT")
+	committed = err == nil
+	return err
 }
 
-func (s *Store) ensureColumn(table string, column string, typeSQL string) error {
-	if err := s.ensureInitialized(); err != nil {
-		return err
-	}
+func ensureColumn(ctx context.Context, conn *sql.Conn, table string, column string, typeSQL string) error {
 	table = strings.TrimSpace(table)
 	column = strings.TrimSpace(column)
 	typeSQL = strings.TrimSpace(typeSQL)
@@ -848,7 +873,7 @@ func (s *Store) ensureColumn(table string, column string, typeSQL string) error 
 		return fmt.Errorf("invalid column migration: table=%q column=%q type=%q", table, column, typeSQL)
 	}
 
-	rows, err := s.db.Query("PRAGMA table_info(" + table + ")")
+	rows, err := conn.QueryContext(ctx, "PRAGMA table_info("+table+")")
 	if err != nil {
 		return err
 	}
@@ -874,7 +899,7 @@ func (s *Store) ensureColumn(table string, column string, typeSQL string) error 
 		return err
 	}
 
-	_, err = s.db.Exec("ALTER TABLE " + table + " ADD COLUMN " + column + " " + typeSQL)
+	_, err = conn.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+column+" "+typeSQL)
 	return err
 }
 
