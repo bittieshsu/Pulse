@@ -113,7 +113,11 @@ variables or checked-in values rather than the secret context.
 ## Release Continuity
 
 The `security-scan.yml` backstop checks the latest stable release lock and
-activation identity every six hours. Its weekly run and an immediate read-back
+activation identity every six hours. Once a day it also runs only its
+dependency advisory scans (`govulncheck` for every Go module and the npm audits
+for every workspace) against main, so a newly published advisory, including a
+Go standard-library fix that needs a toolchain move, fails a scheduled run the
+day it appears instead of first failing a release build. Its weekly run and an immediate read-back
 after every stable release convergence perform the full verification from the
 public surfaces customers use. They bind the immutable
 GitHub release and activation marker to one source commit, authenticate every
