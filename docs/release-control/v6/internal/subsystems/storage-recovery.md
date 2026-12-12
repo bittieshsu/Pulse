@@ -21,6 +21,13 @@
 
 ## Purpose
 
+### First backup connection
+
+Backup ingestion and cleanup may open the same recovery database concurrently.
+Table creation, column inspection, migrations and dependent indexes share one
+SQLite write transaction. A failed migration leaves the previous schema intact.
+The recovery store tests cover concurrent opens and retry after an index conflict.
+
 ### Cloud Companion settings persist inside encrypted relay.enc (1 December 2026)
 
 `internal/api/companion_handlers.go` persists off-site watchdog configuration and SHA-256 browser remote token hashes inside existing encrypted `relay.enc` storage via `SaveRelayConfig` without altering backup polling or recovery exports. Covered by `internal/api/companion_handlers_test.go`.

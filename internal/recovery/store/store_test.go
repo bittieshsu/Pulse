@@ -438,6 +438,73 @@ func TestStore_ListPoints_IgnoresMalformedJSONFields(t *testing.T) {
 	}
 }
 
+func TestStoreConcurrentFirstMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery.db")
+	first, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an existing WAL database from before scoped PBS observations.
+	if _, err := first.db.Exec("ALTER TABLE protection_provider_observations DROP COLUMN unread_scopes_json"); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	const workers = 8
+	start := make(chan struct{})
+	done := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			<-start
+			s, err := Open(path)
+			if err == nil {
+				_, err = s.db.Exec("SELECT unread_scopes_json FROM protection_provider_observations LIMIT 0")
+				if closeErr := s.Close(); err == nil {
+					err = closeErr
+				}
+			}
+			done <- err
+		}()
+	}
+	close(start)
+	for i := 0; i < workers; i++ {
+		if err := <-done; err != nil {
+			t.Errorf("concurrent recovery open: %v", err)
+		}
+	}
+}
+
+func TestStoreSchemaFailureRollsBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recovery.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// A conflicting name makes the final index creation fail after migration.
+	if _, err := db.Exec("CREATE TABLE idx_recovery_points_item_type_completed (id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Open(path); err == nil {
+		s.Close()
+		t.Fatal("expected the conflicting index name to prevent initialization")
+	}
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name = 'recovery_points'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("partial schema after failed migration: tables=%d err=%v", count, err)
+	}
+	if _, err := db.Exec("DROP TABLE idx_recovery_points_item_type_completed"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("retry after removing the conflict: %v", err)
+	}
+	s.Close()
+}
+
 func TestStore_OpenMigratesLegacySchemaMissingItemType(t *testing.T) {
 	t.Parallel()
 
