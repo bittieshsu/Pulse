@@ -193,6 +193,12 @@ func validatePublicMSPSignupPriceID(tier mspTier, priceID string) error {
 	return nil
 }
 
+const mspSignupBrand = `
+      <div class="brand">
+        <svg aria-hidden="true" width="32" height="32" viewBox="0 0 256 256"><circle fill="#3b82f6" cx="128" cy="128" r="122"/><circle fill="none" stroke="#fff" stroke-width="14" cx="128" cy="128" r="84"/><circle fill="#fff" cx="128" cy="128" r="26"/></svg>
+        Pulse
+      </div>`
+
 var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-page").Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -201,6 +207,7 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
   <title>Start Hosted Pulse MSP</title>
   <style nonce="{{.Nonce}}">
     :root { color-scheme: light; }
+    .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; font-size: 20px; font-weight: 700; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: linear-gradient(140deg, #f8fafc, #e2e8f0); color: #0f172a; }
     .wrap { max-width: 760px; margin: 36px auto; padding: 0 16px; }
     .card { background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 8px 30px rgba(15,23,42,.08); padding: 24px; }
@@ -209,44 +216,51 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
     .error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
     .note { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
     label { display: block; margin: 12px 0 6px; font-size: 14px; font-weight: 600; color: #0f172a; }
-    input[type="email"], input[type="text"] { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; font-size: 15px; }
+    input[type="email"], input[type="text"] { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; font-size: 16px; }
     .cta { margin-top: 16px; border: 0; border-radius: 10px; background: #1d4ed8; color: #fff; font-size: 16px; font-weight: 600; padding: 12px 16px; width: 100%; cursor: pointer; }
     .cta:hover { background: #1e40af; }
-    .fine { font-size: 12px; color: #64748b; margin-top: 12px; }
+    .fine { font-size: 14px; color: #475569; margin-top: 12px; }
     a { color: #1d4ed8; text-decoration: none; font-weight: 500; }
     a:hover { text-decoration: underline; }
-    .tier-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
-    .tier-option { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 400; cursor: pointer; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; }
+    .tier-group { display: flex; flex-direction: column; gap: 6px; margin: 0 0 4px; padding: 0; border: 0; min-width: 0; }
+    legend { padding: 0 0 6px; font-size: 14px; font-weight: 600; }
+    input { accent-color: #2563eb; }
+    :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+    .tier-option:hover { border-color: #2563eb; }
+    @media (max-width: 520px) { .tier-option strong { display: block; margin-bottom: 3px; } }
+    .tier-option { margin: 0; min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 400; cursor: pointer; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; }
+    .tier-option strong { margin-right: 6px; }
     .tier-option:has(input:checked) { border-color: #1d4ed8; background: #eff6ff; }
-    ol { margin: 0; padding-left: 20px; color: #334155; }
-    li { margin-bottom: 8px; }
+    @media (max-width: 520px) { .wrap { margin: 12px auto; padding: 0 10px; } .card { padding: 16px; } h1 { font-size: 24px; } }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>Start Hosted Pulse MSP</h1>
-      <p>Monitor every client from one provider portal with an isolated Pulse runtime per client workspace, hosted on Pulse Cloud with outbound agent collection and no VPN setup.</p>
-      {{if .ErrorMessage}}<div class="error">{{.ErrorMessage}}</div>{{end}}
+` + mspSignupBrand + `
+      <h1>Set up hosted monitoring</h1>
+      <p>Pulse Cloud runs the monitoring server. Choose a plan by client count. Each client gets a separate workspace with unlimited monitored systems.</p>
+      {{if .ErrorMessage}}<div role="alert" class="error">{{.ErrorMessage}}</div>{{end}}
       {{if .Cancelled}}<div class="note">Checkout was cancelled. You can pick a plan and continue below.</div>{{end}}
 
       {{if .Available}}
+      {{if gt .TrialDays 0}}<p><strong>{{.TrialDays}} days free</strong> · Card required · Cancel before the trial ends to pay nothing.</p>{{end}}
       <form method="POST" action="{{.FormAction}}">
         {{if gt (len .Tiers) 1}}
-        <label>Plan</label>
-        <div class="tier-group">
+        <fieldset class="tier-group">
+          <legend>Plan</legend>
           {{range .Tiers}}
           <label class="tier-option">
             <input type="radio" name="tier" value="{{.Slug}}"{{if eq $.Tier .Slug}} checked{{end}}>
-            <span><strong>{{.Label}}</strong>, {{.Description}}</span>
+            <span><strong>{{.Label}}</strong> {{.Description}}</span>
           </label>
           {{end}}
-        </div>
+        </fieldset>
         {{else}}
         <input type="hidden" name="tier" value="{{.Tier}}">
         {{range .Tiers}}
         <div class="tier-group">
-          <div class="tier-option"><strong>{{.Label}}</strong>, {{.Description}}</div>
+          <div class="tier-option"><strong>{{.Label}}</strong> {{.Description}}</div>
         </div>
         {{end}}
         {{end}}
@@ -255,21 +269,17 @@ var publicMSPSignupPageTemplate = template.Must(template.New("public-msp-signup-
         <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" required>
 
         <label for="org_name">Company Name</label>
-        <input id="org_name" name="org_name" type="text" value="{{.OrgName}}" autocomplete="organization" required>
+        <input id="org_name" name="org_name" type="text" minlength="3" maxlength="64" value="{{.OrgName}}" autocomplete="organization" required>
 
-        <button class="cta" type="submit">{{if gt .TrialDays 0}}Start {{.TrialDays}}-Day Free Trial{{else}}Continue to Checkout{{end}}</button>
+        <button class="cta" type="submit">Continue to Stripe</button>
       </form>
 
       {{if gt .TrialDays 0}}
-      <p class="fine">Includes a {{.TrialDays}}-day free trial through Stripe. Cancel before the trial ends to avoid any charge. Need more than 40 client workspaces? Email support@pulserelay.pro.</p>
+      <p class="fine">After {{.TrialDays}} days, your plan renews monthly at the price shown unless you cancel. Need more than 40 client workspaces? Email support@pulserelay.pro.</p>
       {{else}}
       <p class="fine">Billing starts on checkout confirmation through Stripe. Manage plan changes or cancellation anytime from your provider portal. Need more than 40 client workspaces? Email support@pulserelay.pro.</p>
       {{end}}
-      <ol>
-        <li>Complete Stripe checkout for your chosen client workspace tier.</li>
-        <li>Open the sign-in link sent to your work email to reach your provider portal.</li>
-        <li>Add your first client workspace and run the outbound agent install command on a client host.</li>
-      </ol>
+      <p>After checkout, open the sign-in link in your email and add your first client. Use <strong>Install agents</strong> in that client’s workspace. For VM inventory, install on the Proxmox VE node. For backups, install on Proxmox Backup Server.</p>
       <p class="fine">Already have a Pulse Account? <a href="/portal">Sign in to your portal</a>.</p>
       {{else}}
       <div class="note">Hosted Pulse MSP signup is not open yet. Email support@pulserelay.pro if you need access.</div>
@@ -289,6 +299,7 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
   <title>Hosted Pulse MSP Setup</title>
   <style nonce="{{.Nonce}}">
     :root { color-scheme: light; }
+    .brand { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; font-size: 20px; font-weight: 700; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; }
     .wrap { max-width: 680px; margin: 48px auto; padding: 0 16px; }
     .card { background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 8px 30px rgba(15,23,42,.08); padding: 24px; }
@@ -301,9 +312,11 @@ var publicMSPSignupCompleteTemplate = template.Must(template.New("public-msp-sig
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>Your provider portal is provisioning</h1>
-      <p>Check your inbox for your one-time sign-in link.</p>
-      <p>Once signed in, add your first client workspace and paste the outbound agent install command onto a client host to start collecting metrics.</p>
+` + mspSignupBrand + `
+      <h1>Check your work email</h1>
+      <p>Open the one-time sign-in link to access your provider portal.</p>
+      <p>Add one client and open <strong>Install agents</strong> in their workspace. Run the command on the host you want to monitor.</p>
+      <p>For VM inventory, enable Proxmox monitoring on the Proxmox VE node. For backups, repeat on Proxmox Backup Server. Check for a VM and its latest backup before adding another client.</p>
       <p>Need a fresh sign-in link? <a href="/portal">Open the provider portal</a>.</p>
     </div>
   </div>

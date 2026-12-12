@@ -116,8 +116,8 @@ func TestMSPSignupPageRendersHiddenInputWhenSingleTierConfigured(t *testing.T) {
 	if !strings.Contains(body, "Start Hosted Pulse MSP") {
 		t.Fatal("expected hosted MSP heading")
 	}
-	if !strings.Contains(body, "Start 14-Day Free Trial") {
-		t.Fatal("expected 14-day free trial CTA")
+	if !strings.Contains(body, "14 days free") || !strings.Contains(body, "Card required") || !strings.Contains(body, "renews monthly") {
+		t.Fatal("expected visible trial length")
 	}
 	if strings.Contains(body, `type="radio"`) {
 		t.Fatal("expected no tier radios when only one MSP tier is configured")
@@ -357,8 +357,28 @@ func TestMSPSignupCompleteRendersHandoff(t *testing.T) {
 		t.Fatalf("status=%d, want %d", rec.Code, http.StatusOK)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "Your provider portal is provisioning") {
+	if !strings.Contains(body, "Check your work email") {
 		t.Fatal("expected completion heading")
+	}
+}
+
+func TestMSPSignupExplainsWorkspaceAndAgentPlacement(t *testing.T) {
+	h := NewPublicCloudSignupHandlers(&CPConfig{CloudMSPSoloPriceID: testMSPSoloPriceID}, nil, nil, nil)
+	for path, handler := range map[string]http.HandlerFunc{
+		"/cloud/msp/signup":          h.HandleMSPSignupPage,
+		"/cloud/msp/signup/complete": h.HandleMSPSignupComplete,
+	} {
+		rec := httptest.NewRecorder()
+		handler(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		body := rec.Body.String()
+		for _, term := range []string{"Install agents", "Proxmox VE node", "Proxmox Backup Server"} {
+			if !strings.Contains(body, term) {
+				t.Errorf("%s missing %q", path, term)
+			}
+		}
+		if strings.Contains(body, "days free") || strings.Contains(body, "Nothing due today") {
+			t.Errorf("%s promises a trial when billing starts immediately", path)
+		}
 	}
 }
 
