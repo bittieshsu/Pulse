@@ -452,10 +452,10 @@ func (d *deadManRuntime) stop(now time.Time, manager *alerts.Manager) {
 		cancel()
 	}
 	if err := d.persistCurrentState(); err != nil {
-		input := deadManPersistenceAlert(err)
 		if manager != nil {
-			manager.RaiseSystemAlert(input)
+			manager.RaiseSystemAlert(deadManPersistenceAlertInput())
 		}
+		log.Error().Err(err).Msg("failed to persist dead-man restart state")
 	}
 }
 
@@ -692,7 +692,8 @@ func (d *deadManRuntime) finishSignal(generation uint64) {
 
 func (d *deadManRuntime) writeCheckpoint() {
 	if err := d.persistCurrentState(); err != nil {
-		d.alertProjection.raise(deadManPersistenceAlert(err))
+		d.alertProjection.raise(deadManPersistenceAlertInput())
+		log.Error().Err(err).Msg("failed to persist dead-man restart state")
 	} else {
 		d.alertProjection.clear(alerts.DeadManStateAlertType)
 	}
@@ -733,8 +734,7 @@ func (d *deadManRuntime) raiseMonitoringStalled(ctx context.Context, progress ti
 	return true
 }
 
-func deadManPersistenceAlert(err error) alerts.SystemAlertInput {
-	log.Error().Err(err).Msg("failed to persist dead-man restart state")
+func deadManPersistenceAlertInput() alerts.SystemAlertInput {
 	return alerts.SystemAlertInput{
 		Type:        alerts.DeadManStateAlertType,
 		Level:       alerts.AlertLevelWarning,
