@@ -169,7 +169,7 @@ func TestMSPSignupPostWithTrialSetsStripeTrialAndMetadata(t *testing.T) {
 		return &stripe.CheckoutSession{URL: "https://checkout.stripe.com/c/pay/cs_msp_trial"}, nil
 	}
 
-	form := url.Values{"email": {"owner@example.com"}, "org_name": {"Quesys MSP"}}
+	form := url.Values{"email": {"owner@example.com"}, "org_name": {"Quesys MSP"}, "workspace": {"North site"}}
 	req := httptest.NewRequest(http.MethodPost, "/cloud/msp/signup", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -187,6 +187,12 @@ func TestMSPSignupPostWithTrialSetsStripeTrialAndMetadata(t *testing.T) {
 	}
 	if *captured.SubscriptionData.TrialPeriodDays != 14 {
 		t.Fatalf("trial_period_days=%d, want 14", *captured.SubscriptionData.TrialPeriodDays)
+	}
+	if captured.Metadata["account_display_name"] != "Quesys MSP" || captured.Metadata["display_name"] != "North site" {
+		t.Fatal("first workspace label must be separate from the provider")
+	}
+	if strings.Contains(*captured.CancelURL, "North") || strings.Contains(*captured.SuccessURL, "North") {
+		t.Fatal("workspace label must stay out of return URLs")
 	}
 	if got := captured.Metadata["account_kind"]; got != "msp" {
 		t.Fatalf("account_kind=%q, want msp", got)

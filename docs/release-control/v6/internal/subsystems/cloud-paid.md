@@ -2108,7 +2108,11 @@ before checkout. With zero days, use immediate billing mode and explain that
 billing starts on confirmation. Returning from Stripe alone proves neither
 payment nor workspace readiness.
 
-On signup and return, direct the provider to the first client's workspace.
+Checkout creates the first client workspace. This consumes one plan slot,
+including on a replay of the same event. Keep the optional workspace label
+in the existing tenant display name and the company in the account name.
+Use the company as the fallback for an omitted label. Do not put the client
+label in return URLs. Direct providers to open that workspace after checkout.
 Explain where to install the agent for Proxmox VE inventory and Proxmox
 Backup Server coverage. Seeing a host report does not establish either.
 Keep the portal sign-in route available when an email link needs replacing.

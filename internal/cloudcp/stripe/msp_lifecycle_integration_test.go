@@ -1183,3 +1183,56 @@ func TestHandleMSPSubscriptionUpdatedUpgradesPlanFromPriceIDAndUpdatesPeriodBoun
 		t.Fatalf("admission.Limit = %d, want 5 for msp_starter", admission.Limit)
 	}
 }
+
+func TestMSPLifecycleSoloCheckoutCountsFirstWorkspaceOnce(t *testing.T) {
+	reg := newStripeTestRegistry(t)
+	p := newTestProvisioner(t, reg, t.TempDir(), nil, true)
+	s := CheckoutSession{
+		Customer: "cus_rehearsal", Subscription: "sub_rehearsal", CustomerEmail: "solo@example.com",
+		Metadata: map[string]string{
+			"account_kind":                 "msp",
+			"signup_source":                "public_msp_signup",
+			"plan_version":                 "msp_solo",
+			"account_display_name":         "Provider",
+			"display_name":                 "Acorn",
+			CheckoutBillingModeMetadataKey: CheckoutBillingModeTrial,
+		},
+	}
+	if !isHostedProvisioningCheckout(s) {
+		t.Fatal("hosted Solo checkout must reach the provisioner")
+	}
+	for n := 0; n < 2; n++ {
+		if err := p.HandleCheckout(context.Background(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := reg.GetStripeAccountByCustomerID(s.Customer)
+	if err != nil || a == nil || a.SubscriptionState != "trial" {
+		t.Fatal("missing trial")
+	}
+	rows, err := reg.ListByAccountID(a.AccountID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("initial workspaces %d", len(rows))
+	}
+	adm, err := reg.ResolveWorkspaceAdmission(context.Background(), a.AccountID, registry.WorkspaceLimitPolicy{})
+	if err != nil || adm.Limit != 3 {
+		t.Fatal("incorrect plan")
+	}
+	provider, err := reg.GetAccount(a.AccountID)
+	if err != nil || provider == nil || provider.DisplayName != "Provider" || rows[0].DisplayName != "Acorn" {
+		t.Fatal("checkout did not keep provider and first client distinct")
+	}
+	for _, n := range []string{"Birch", "Elm"} {
+		if _, err = p.ProvisionWorkspace(context.Background(), a.AccountID, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var limit *registry.WorkspaceLimitExceededError
+	if _, err = p.ProvisionWorkspace(context.Background(), a.AccountID, "Extra"); !errors.As(err, &limit) {
+		t.Fatalf("expected workspace limit, got %v", err)
+	}
+	count, err := reg.CountActiveByAccountID(a.AccountID)
+	if err != nil || count != 3 {
+		t.Fatalf("expected three active workspaces, got %d, err=%v", count, err)
+	}
+}
