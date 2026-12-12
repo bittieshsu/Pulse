@@ -1020,8 +1020,10 @@ describe('Proxmox Backups stale telemetry presentation', () => {
       expect(staleBanner).toHaveTextContent('Some Proxmox backup readings are stale.');
       const staleDetail = screen.getByTestId('proxmox-backups-stale-banner-detail');
       expect(staleDetail).toHaveAttribute('aria-live', 'off');
+      // pve-a and pve-b report an 18m telemetry gap that is longer than their
+      // recent provider reading, so the banner keeps both facts visible.
       expect(staleDetail).toHaveTextContent(
-        'Last backup reading: pve-z 18 mins ago, pve-a 8 mins ago, pve-b 6 mins ago and 1 more source.',
+        'Last backup reading: pve-z 18 mins ago, pve-a 8 mins ago (reported stale age: 18m), pve-b 6 mins ago (reported stale age: 18m) and 1 more source.',
       );
 
       // Advancing the clock ticks every timestamped source live in both banners.
@@ -1030,7 +1032,7 @@ describe('Proxmox Backups stale telemetry presentation', () => {
         'Last backup reading: pbs-archive (no reading time reported) and pbs-offsite 43 mins ago.',
       );
       expect(staleDetail).toHaveTextContent(
-        'Last backup reading: pve-z 19 mins ago, pve-a 9 mins ago, pve-b 7 mins ago and 1 more source.',
+        'Last backup reading: pve-z 19 mins ago, pve-a 9 mins ago (reported stale age: 18m), pve-b 7 mins ago (reported stale age: 18m) and 1 more source.',
       );
 
       // Stale recovery clears only the stale banner; the collection-failure banner stays visible.
